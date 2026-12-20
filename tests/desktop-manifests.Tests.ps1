@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.2.0' }
 
-Describe 'ZapFast and SideQuest integration' {
+Describe 'Desktop app manifest integration' {
     BeforeAll {
         $scoopHome = $env:SCOOP_HOME
         if (!$scoopHome) { $scoopHome = (Resolve-Path (scoop prefix scoop)).Path }
@@ -73,6 +73,62 @@ Describe 'ZapFast and SideQuest integration' {
         $manifest.extract_dir | Should -BeNullOrEmpty
         $manifest.architecture.'64bit'.extract_dir | Should -BeNullOrEmpty
         $manifest.shortcuts[0][0] | Should -Be 'SideQuest.exe'
+    }
+
+    Context 'DS5 Bridge companion' {
+        BeforeEach {
+            $dir = Join-Path $TestDrive ('DS5 package ' + [guid]::NewGuid().ToString('N'))
+            $wrapper = Join-Path $dir 'DS5 Bridge-win32-x64-2027-01-02T03-04-05-678Z'
+            [void][IO.Directory]::CreateDirectory((Join-Path $wrapper 'resources'))
+            [IO.File]::WriteAllText((Join-Path $wrapper 'DS5 Bridge.exe'), 'executable fixture')
+            $manifest = Read-BucketManifest 'ds5-bridge'
+        }
+
+        It 'moves a timestamped wrapper intact so the Start menu target resolves' {
+            Invoke-HookScript -HookType pre_install -Manifest $manifest -ProcessorArchitecture 64bit
+            $wrapper | Should -Not -Exist
+            (Join-Path $dir $manifest.shortcuts[0][0]) | Should -Exist
+            (Join-Path $dir 'app\resources') | Should -Exist
+        }
+
+        It 'fails without moving files when two wrappers are present' {
+            $second = Join-Path $dir 'DS5 Bridge-win32-x64-2027-01-03T03-04-05-678Z'
+            [void][IO.Directory]::CreateDirectory($second)
+            { Invoke-HookScript -HookType pre_install -Manifest $manifest -ProcessorArchitecture 64bit } |
+                Should -Throw '*Expected one DS5 Bridge portable directory*'
+            $wrapper | Should -Exist
+            $second | Should -Exist
+            (Join-Path $dir 'app') | Should -Not -Exist
+        }
+
+        It 'fails before normalizing a wrapper missing its executable' {
+            Remove-Item -LiteralPath (Join-Path $wrapper 'DS5 Bridge.exe')
+            { Invoke-HookScript -HookType pre_install -Manifest $manifest -ProcessorArchitecture 64bit } |
+                Should -Throw '*missing the expected executable or resources*'
+            $wrapper | Should -Exist
+        }
+
+        It 'fails without replacing an existing destination' {
+            $destination = Join-Path $dir 'app'
+            [void][IO.Directory]::CreateDirectory($destination)
+            { Invoke-HookScript -HookType pre_install -Manifest $manifest -ProcessorArchitecture 64bit } | Should -Throw
+            $wrapper | Should -Exist
+            $destination | Should -Exist
+        }
+
+        It 'updates the x64 companion ZIP while preserving the launcher and architecture guard' {
+            $updated = Update-ManifestFixture 'ds5-bridge'
+            $updated.version | Should -Be '9.9.9'
+            $updated.architecture.'64bit'.url | Should -Be 'https://github.com/SundayMoments/DS5_Bridge/releases/download/v9.9.9/DS5-Bridge-Companion-Portable-v9.9.9-win32-x64.zip'
+            $updated.architecture.'64bit'.hash | Should -Be ('a' * 64)
+            ($updated.pre_install -join "`n") | Should -Be ($manifest.pre_install -join "`n")
+            $updated.shortcuts[0][0] | Should -Be 'app\DS5 Bridge.exe'
+            foreach ($candidate in @($manifest, $updated)) {
+                Get-SupportedArchitecture $candidate '64bit' | Should -Be '64bit'
+                Get-SupportedArchitecture $candidate '32bit' | Should -BeNullOrEmpty
+                Get-SupportedArchitecture $candidate 'arm64' | Should -BeNullOrEmpty
+            }
+        }
     }
 
     Context 'ZapFast pre-install hook' {
