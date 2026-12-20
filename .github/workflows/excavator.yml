@@ -6,6 +6,10 @@ on:
     # run every 4 hours
     - cron: '20 */4 * * *'
 
+concurrency:
+  group: excavator-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -60,7 +64,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ needs.excavate.outputs.updated_sha || github.sha }}
       - name: Verify manifests are current
         shell: pwsh
         env:

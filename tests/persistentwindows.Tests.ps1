@@ -50,7 +50,7 @@ Describe 'PersistentWindows manifest' {
     It 'uses the standard release archive instead of the strip or source archive' {
         $manifest = Get-ManifestFixture
         $url = $manifest.architecture.'64bit'.url
-        $url | Should -Match '^https://github\.com/kangyu-california/PersistentWindows/releases/download/5\.77/PersistentWindows5\.77\.zip$'
+        $url | Should -Be "https://github.com/kangyu-california/PersistentWindows/releases/download/$($manifest.version)/PersistentWindows$($manifest.version).zip"
         $url | Should -Not -Match 'Strip'
         $url | Should -Not -Match '/archive/'
     }
@@ -77,7 +77,6 @@ Describe 'PersistentWindows manifest' {
         $raw = Get-Content -LiteralPath $script:ManifestPath -Raw
         $raw | Should -Not -Match 'portable_mode'
         $raw | Should -Not -Match 'auto_start'
-        $raw | Should -Not -Match 'uninstall'
         $raw | Should -Not -Match 'schtasks'
         $raw | Should -Not -Match 'reg add'
     }
@@ -87,6 +86,7 @@ Describe 'PersistentWindows manifest' {
         $notes = $manifest.notes -join "`n"
         $notes | Should -Match 'LOCALAPPDATA%\\PersistentWindows'
         $notes | Should -Match 'scoop update persistentwindows'
+        $notes | Should -Match 'scoop uninstall persistentwindows'
         $notes | Should -Match 'administrator'
         $notes | Should -Match 'DPI'
     }
@@ -130,7 +130,7 @@ Describe 'PersistentWindows manifest' {
             Get-SupportedArchitecture $manifest 'arm64' | Should -BeNullOrEmpty
             $manifest.shortcuts[0][2] | Should -Be '-check_upgrade=0'
             $manifest.license | Should -Be 'GPL-3.0-only'
-            @($manifest.notes).Count | Should -Be 6
+            ($manifest.notes -join "`n") | Should -Be ((Get-ManifestFixture).notes -join "`n")
             foreach ($hook in @('pre_install', 'post_install', 'installer', 'uninstaller', 'persist')) {
                 $manifest.PSObject.Properties.Name | Should -Not -Contain $hook
             }

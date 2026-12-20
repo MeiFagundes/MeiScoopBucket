@@ -221,6 +221,24 @@ Describe 'Update verification helpers' {
         ConvertFrom-ReleaseTag -Tag 'nightly' | Should -BeNullOrEmpty
     }
 
+    It 'rejects tags it cannot interpret without truncating them' {
+        ConvertFrom-ReleaseTag -Tag 'v1.5.0-beta.1' | Should -BeNullOrEmpty
+        ConvertFrom-ReleaseTag -Tag 'v1.5.0+build.5' | Should -BeNullOrEmpty
+        ConvertFrom-ReleaseTag -Tag 'v1.5.0-' | Should -BeNullOrEmpty
+    }
+
+    It 'supports the update configuration of every bucket manifest' {
+        $bucketPath = Join-Path $PSScriptRoot '..\bucket'
+        foreach ($file in Get-ChildItem -LiteralPath $bucketPath -Filter '*.json' -File) {
+            $manifest = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            $source = Get-GitHubCheckverSource -Manifest $manifest
+            $source.Supported | Should -BeTrue -Because "$($file.Name): $($source.Message)"
+            if (!$source.Skip) {
+                ConvertTo-GitHubLatestApiUrl -RepositoryUrl $source.Source | Should -Not -BeNullOrEmpty -Because $file.Name
+            }
+        }
+    }
+
     It 'normalizes GitHub repository URLs to the latest release API' {
         ConvertTo-GitHubLatestApiUrl -RepositoryUrl 'https://github.com/b00nz/mVolt' | Should -Be 'https://api.github.com/repos/b00nz/mVolt/releases/latest'
         ConvertTo-GitHubLatestApiUrl -RepositoryUrl 'https://api.github.com/repos/b00nz/mVolt' | Should -Be 'https://api.github.com/repos/b00nz/mVolt/releases/latest'

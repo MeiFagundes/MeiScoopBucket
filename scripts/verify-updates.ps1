@@ -61,7 +61,7 @@ function Compare-ScoopVersion {
 
 function ConvertFrom-ReleaseTag {
     param([string] $Tag)
-    $match = [regex]::Match([string]$Tag, '(?:^|[^\d])(?:v|V)?(\d[\d.-]*)')
+    $match = [regex]::Match([string]$Tag, '\A(?:release-)?[vV]?(\d+(?:[.-]\d+)*)\z')
     if (!$match.Success -or !$match.Groups[1].Value) { return $null }
     return $match.Groups[1].Value
 }
@@ -207,11 +207,13 @@ if ($MyInvocation.InvocationName -ne '.') {
         Write-Host $line.TrimEnd()
         if ($_.Status -in @('Outdated', 'Error')) {
             Write-Host "::error title=$($_.App) update verification::$($_.Message)"
+        } elseif ($_.Status -eq 'Ahead') {
+            Write-Host "::warning title=$($_.App) update verification::$($_.Message)"
         }
     }
 
     if ($verification.Success) {
-        Write-Host 'All auto-updated manifests are current.'
+        Write-Host 'No outdated manifests or update verification errors.'
         exit 0
     }
     Write-Host "::error title=Manifest update verification::$($verification.Failures.Count) update check(s) failed."
